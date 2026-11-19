@@ -13,9 +13,16 @@ const {
 
 const PAGE_SIZE = 500; // flat-view rows per group before a "Show more" row appears
 const RISK_LABEL = { read: 'Read closely', skim: 'Skim', skip: 'Skip' }; // Claude's per-file risk score (tooltip)
-// Risk replaces the row's file-type icon: a warning codicon, red for read, yellow for skim. List colours
-// are tuned for tree rows in light and dark themes. skip/unscored keep the normal file icon.
-const RISK_ICON = { read: 'list.errorForeground', skim: 'list.warningForeground' };
+// Risk replaces the row's file-type icon: read = red circle with a white "!", skim = yellow triangle with
+// a dark "!". Bundled SVGs with the colour baked in — a themed codicon took the row's selection/
+// decoration colour instead. skip/unscored keep the normal file icon.
+const RISK_ICON = { read: 'risk-read', skim: 'risk-skim' };
+function riskIcon(context, risk) {
+  const name = RISK_ICON[risk];
+  if (!name) return undefined;
+  const svg = (theme) => vscode.Uri.file(path.join(context.extensionPath, 'media', `${name}-${theme}.svg`));
+  return { light: svg('light'), dark: svg('dark') };
+}
 
 // Line counts for untracked files, cached by (mtime, size) — refreshes fire every ~400ms, so
 // without the cache every untracked file would be re-read on each one. null = huge/binary/unreadable.
@@ -619,7 +626,8 @@ class DiffTree {
     it.rel = rel;
     it.id = `file:${this.base}:${rel}`; // stable id so reveal() can match across refreshes
     it.resourceUri = vscode.Uri.file(path.join(cwd, rel));
-    if (RISK_ICON[step?.risk]) it.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor(RISK_ICON[step.risk]));
+    const risk = step && riskIcon(this.context, step.risk);
+    if (risk) it.iconPath = risk;
     // Suffixes (menu when-clauses match by prefix/regex so they stay invisible unless asked for):
     //   -snap   = unviewed with a last-viewed snapshot → row offers "Revert to Last Viewed" inline
     //   -staged = in the index → drives Stage↔Unstage and View & Stage / Unview & Unstage labels
