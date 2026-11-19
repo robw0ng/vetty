@@ -4,7 +4,7 @@
 const vscode = require('vscode');
 const fs = require('fs');
 const path = require('path');
-const { relocate, tablesToText } = require('../lib');
+const { relocate, noteMarkdown } = require('../lib');
 const { app, refreshTree, getCwd, claudeReview, claudeReviewPath, deleteClaudeComments, guidedReviewOn, guidedNotesExpanded } = require('./core');
 const comments = require('./comments');
 const pr = require('./pr');
@@ -46,7 +46,7 @@ function syncAiThreads() {
     const line = Math.min(relocate(fileLines, c.line, c.anchor), last);
     const range = new vscode.Range(line, 0, Math.min(line + (c.endLine - c.line), last), 0);
     // The author line above the body says what kind of note it is, not who wrote it.
-    const comment = { body: new vscode.MarkdownString(tablesToText(c.body)), mode: vscode.CommentMode.Preview, author: { name: c.big ? 'Big picture' : 'Detail' } };
+    const comment = { body: new vscode.MarkdownString(noteMarkdown(c)), mode: vscode.CommentMode.Preview, author: { name: c.big ? 'Big picture' : 'Detail' } };
     const thread = controller.createCommentThread(vscode.Uri.file(path.join(cwd, c.file)), range, [comment]);
     thread.isAi = true; // never persisted; delete = remove from the review file
     thread.ai = c;

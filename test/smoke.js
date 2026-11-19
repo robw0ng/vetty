@@ -74,9 +74,10 @@ assert.deepStrictEqual(todos, [
   const { parseClaudeReview, removeClaudeComments, relocate } = require('../lib');
   const text = JSON.stringify({
     branch: 'feat',
-    order: ['src/a.js', { file: '.\\src\\b.js', note: 'callers', risk: 'read', riskWhy: ' runs with the flag off ' }, 'src/a.js', { file: 'c.js', risk: 'bogus', riskWhy: 'x' }, { file: 'd.js', risk: 'skim' }, { file: 'e.js', risk: 1, riskWhy: 'n' }, { file: 'f.js', riskWhy: 'orphan' }],
+    order: ['src/a.js', { file: '.\\src\\b.js', note: 'callers', risk: 'read', riskWhy: ' runs with the flag off ' }, 'src/a.js', { file: 'c.js', risk: 'bogus', riskWhy: 'x' }, { file: 'd.js', risk: 'skim', figma: { name: 'Card', url: 'https://www.figma.com/design/k/n?node-id=1-2' } }, { file: 'e.js', risk: 1, riskWhy: 'n', figma: { url: 'https://figma.com/file/x' } }, { file: 'f.js', riskWhy: 'orphan', figma: { name: 'evil', url: 'javascript:alert(1)' } }],
     comments: [
-      { file: 'src/a.js', line: 3, endLine: 5, anchor: '  const x = 1;  ', kind: 'big-picture', body: '- why' },
+      { file: 'src/a.js', line: 3, endLine: 5, anchor: '  const x = 1;  ', kind: 'big-picture', body: '- why',
+        figmaRefs: [{ name: 'Banner', url: 'https://www.figma.com/design/k/n?node-id=3-4' }, { name: 'bad', url: 'http://figma.com/x' }, 'junk'] },
       { file: 'src/a.js', line: 0, body: 'bad line' },
       { file: 'src/b.js', line: 2, body: '' },
     ],
@@ -84,14 +85,20 @@ assert.deepStrictEqual(todos, [
   assert.strictEqual(parseClaudeReview(text, 'other'), null, 'other branch → hidden');
   const r = parseClaudeReview(text, 'feat');
   assert.deepStrictEqual([...r.order], [
-    ['src/a.js', { i: 0, note: '', risk: '', riskWhy: '' }],
-    ['src/b.js', { i: 1, note: 'callers', risk: 'read', riskWhy: 'runs with the flag off' }],
-    ['c.js', { i: 2, note: '', risk: '', riskWhy: '' }],
-    ['d.js', { i: 3, note: '', risk: 'skim', riskWhy: '' }],
-    ['e.js', { i: 4, note: '', risk: '', riskWhy: '' }],
-    ['f.js', { i: 5, note: '', risk: '', riskWhy: '' }],
+    ['src/a.js', { i: 0, note: '', risk: '', riskWhy: '', figma: null }],
+    ['src/b.js', { i: 1, note: 'callers', risk: 'read', riskWhy: 'runs with the flag off', figma: null }],
+    ['c.js', { i: 2, note: '', risk: '', riskWhy: '', figma: null }],
+    ['d.js', { i: 3, note: '', risk: 'skim', riskWhy: '', figma: { name: 'Card', url: 'https://www.figma.com/design/k/n?node-id=1-2' } }],
+    ['e.js', { i: 4, note: '', risk: '', riskWhy: '', figma: { name: 'https://figma.com/file/x', url: 'https://figma.com/file/x' } }],
+    ['f.js', { i: 5, note: '', risk: '', riskWhy: '', figma: null }],
   ], 'risk kept when read/skim/skip, dropped (with its why) otherwise; missing = unscored');
-  assert.deepStrictEqual(r.comments, [{ file: 'src/a.js', line: 2, endLine: 4, anchor: 'const x = 1;', body: '- why', big: true }]);
+  assert.deepStrictEqual(r.comments, [{ file: 'src/a.js', line: 2, endLine: 4, anchor: 'const x = 1;', body: '- why', big: true,
+    figmaRefs: [{ name: 'Banner', url: 'https://www.figma.com/design/k/n?node-id=3-4' }] }], 'only https figma.com refs kept');
+  const { noteMarkdown } = require('../lib');
+  assert.strictEqual(noteMarkdown(r.comments[0]), '- why\n\n[Banner ↗](https://www.figma.com/design/k/n?node-id=3-4)', 'refs render as links after the body');
+  assert.strictEqual(noteMarkdown({ body: '- plain', figmaRefs: [] }), '- plain', 'no refs → body unchanged');
+  assert.strictEqual(noteMarkdown({ body: 'b', figmaRefs: [{ name: 'a]b\nc', url: 'https://www.figma.com/design/k/n m' }] }),
+    'b\n\n[a\\]b c ↗](https://www.figma.com/design/k/n%20m)', 'name brackets escaped, url spaces encoded');
   assert.strictEqual(parseClaudeReview('{nope', 'feat'), null, 'garbage → null');
   const left = JSON.parse(removeClaudeComments(text, r.comments)).comments;
   assert.strictEqual(left.length, 2, 'only the matching note removed');

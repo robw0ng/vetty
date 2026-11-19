@@ -2,7 +2,7 @@
   "name": "vetty",
   "displayName": "Vetty",
   "description": "Vet code you didn't write — local code review for VS Code.",
-  "version": "0.0.122",
+  "version": "0.0.123",
   "publisher": "local",
   "license": "MIT",
   "author": "robw0ng",
@@ -119,6 +119,11 @@
         "command": "vetty.treeOpenDiff",
         "title": "Open as Diff",
         "icon": "$(git-compare)"
+      },
+      {
+        "command": "vetty.openFigma",
+        "title": "Open in Figma",
+        "icon": "$(link-external)"
       },
       {
         "command": "vetty.treeView",
@@ -680,6 +685,11 @@
           "group": "inline@2"
         },
         {
+          "command": "vetty.openFigma",
+          "when": "view == vettyView && viewItem =~ /\\+figma/",
+          "group": "inline@4"
+        },
+        {
           "command": "vetty.treeView",
           "when": "view == vettyView && viewItem =~ /^file-unviewed/ && (!config.vetty.stageOnView || viewItem =~ /-(staged|clean)$/)",
           "group": "inline@3"
@@ -728,6 +738,11 @@
           "command": "vetty.treeOpenFile",
           "when": "view == vettyView && viewItem =~ /^file-/",
           "group": "1_review@3"
+        },
+        {
+          "command": "vetty.openFigma",
+          "when": "view == vettyView && viewItem =~ /\\+figma/",
+          "group": "1_review@4"
         },
         {
           "command": "vetty.treeIgnore",
@@ -879,6 +894,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "vetty.openFigma",
+          "when": "false"
+        },
         {
           "command": "vetty.copySection",
           "when": "false"

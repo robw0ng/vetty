@@ -2,7 +2,7 @@
 // guided notes, plus the row actions (go to, edit, copy, delete). Mirrors Rider's Comments section.
 const vscode = require('vscode');
 const path = require('path');
-const { lineRef, tablesToText } = require('../lib');
+const { lineRef, noteMarkdown } = require('../lib');
 const { app, getCwd } = require('./core');
 const { fileGroups } = require('./tree');
 const comments = require('./comments');
@@ -63,7 +63,7 @@ class CommentsTree {
       const first = t.ai.body.split('\n').map((l) => l.replace(/^\s*([-*+]|\d+\.|\|)\s*/, '').trim()).find(Boolean);
       const it = new vscode.TreeItem(first || '(empty)');
       it.description = `:${line + 1}${t.ai.big ? '  ·  big picture' : ''}`; // the section already says Claude
-      it.tooltip = new vscode.MarkdownString(`${t.ai.big ? '**Big picture**\n\n' : ''}${tablesToText(t.ai.body)}`);
+      it.tooltip = new vscode.MarkdownString(`${t.ai.big ? '**Big picture**\n\n' : ''}${noteMarkdown(t.ai)}`);
       it.iconPath = new vscode.ThemeIcon(t.ai.big ? 'map' : 'sparkle');
       it.ai = t.ai;
       it.contextValue = 'vettyAiComment';
@@ -176,7 +176,7 @@ async function commentCopy(context, item, sel) {
     .filter(Boolean)
     .concat(prs.map((t) => `- ${t.prRel}:${t.range.start.line + 1} — ${(t.prBody || '').replace(/\s+/g, ' ').trim()}`));
   // Claude notes are multi-line markdown (bullets, tables) — keep their shape under a file:line heading.
-  const aiBlocks = ai.map((c) => `### ${c.file}:${c.line + 1}${c.big ? ' (big picture)' : ''}\n\n${c.body}`);
+  const aiBlocks = ai.map((c) => `### ${c.file}:${c.line + 1}${c.big ? ' (big picture)' : ''}\n\n${noteMarkdown(c)}`);
   await vscode.env.clipboard.writeText([lines.join('\n'), aiBlocks.join('\n\n')].filter(Boolean).join('\n\n') + '\n');
   vscode.window.setStatusBarMessage(`Copied ${lines.length + aiBlocks.length} comment(s)`, 2000);
 }

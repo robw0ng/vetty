@@ -1,6 +1,6 @@
 ---
 name: vetty-review
-description: Annotate the current branch (or just the changes since the last commit, per Vetty's Range mode) for review in Vetty (VS Code / Rider) — write an intuitive file review order plus short inline context notes, citing the existing code each change follows as precedent, that Vetty shows in the editor and its sidebar. Use when the user says "annotate for vetty", "vetty walkthrough", "review order for vetty", "add vetty comments", "explain these changes in vetty", or asks for a guided review of their branch's changes; also "--risk-only" / "just score the risk" to add risk scores to an existing review.
+description: Annotate the current branch (or just the changes since the last commit, per Vetty's Range mode) for review in Vetty (VS Code / Rider) — write an intuitive file review order plus short inline context notes, citing the existing code each change follows as precedent, that Vetty shows in the editor and its sidebar. Use when the user says "annotate for vetty", "vetty walkthrough", "review order for vetty", "add vetty comments", "explain these changes in vetty", or asks for a guided review of their branch's changes; also "--risk-only" / "just score the risk" to add risk scores, or "--links-only" / "just add the Figma links" to add Figma links, to an existing review.
 ---
 
 # Vetty review annotations
@@ -9,6 +9,7 @@ Vetty reads one file per git worktree and shows it live:
 
 - **order** → with **Guided Review** on, the Review list follows this order. Rows start with the number; `read` / `skim` colour the row icon; your note is the row tooltip.
   Each entry's **risk** (`read` / `skim` / `skip`) tells the reader how closely to read the file; its `riskWhy` is in the tooltip.
+  An entry's **figma** link gives the row an "Open in Figma" action; a note's **figmaRefs** render as `name ↗` links in the note.
 - **comments** → with Guided Review on, read-only "Claude" notes inline at the line and in the Comments sidebar.
 
 Notes are context for the reader, not change requests. They never block staging.
@@ -74,6 +75,8 @@ Create the `vetty` dir if missing. Overwrite the whole file each time (UTF-8 JSO
   "writtenAt": "2026-09-29T15:04:05Z",
   "order": [
     { "file": "src/auth/limits.ts", "note": "new limiter state + config", "risk": "read", "riskWhy": "shared by login and password reset; runs with the feature flag off" },
+    { "file": "src/auth/LoginForm.tsx", "note": "rate-limit banner on the form", "risk": "skim", "riskWhy": "pure UI, design-audited",
+      "figma": { "name": "Login form / rate-limited", "url": "https://www.figma.com/design/<fileKey>/<fileName>?node-id=12-345" } },
     { "file": "src/auth/login.ts", "note": "wires limiter into login", "risk": "skim", "riskWhy": "one call added, behind the flag" },
     { "file": "src/auth/login.test.ts", "risk": "skip", "riskWhy": "tests" }
   ],
@@ -90,7 +93,8 @@ Create the `vetty` dir if missing. Overwrite the whole file each time (UTF-8 JSO
       "line": 41,
       "endLine": 58,
       "anchor": "take(key) {",
-      "body": "- Refills lazily on read — no timer.\n\n| state | allow | next |\n|---|---|---|\n| full | yes | drain 1 |\n| empty | no | 429 + Retry-After |"
+      "body": "- Refills lazily on read — no timer.\n\n| state | allow | next |\n|---|---|---|\n| full | yes | drain 1 |\n| empty | no | 429 + Retry-After |",
+      "figmaRefs": [{ "name": "Retry banner", "url": "https://www.figma.com/design/<fileKey>/<fileName>?node-id=12-400" }]
     }
   ]
 }
@@ -101,6 +105,8 @@ Create the `vetty` dir if missing. Overwrite the whole file each time (UTF-8 JSO
 - `anchor`: exact text of `line`, trimmed. Vetty uses it to re-find the line if code moves. Always include it.
 - `order` entries: a path string, or `{ file, note, risk, riskWhy }`. List **every** file in scope, once. Unlisted ones sort after, unnumbered.
 - `risk`: `"read"`, `"skim"` or `"skip"` on every entry (see §3a); `riskWhy`: one plain line. Missing = unscored (Vetty shows the number as before).
+- `figma`: `{ name, url }` on an entry whose file builds a Figma component (see §3b); `figmaRefs`: `[{ name, url }]` on a
+  note for other components it mentions. Only when a source names the link; absent = nothing shown.
 - `kind`: `"big-picture"` on each file's role note; omit it on detail notes.
 - `branch`: copy it from `scope.json`. Vetty hides the file on other branches.
 - `head`: full sha of `git rev-parse HEAD`; `writtenAt`: current time, ISO 8601 UTC. Vetty uses them to
@@ -154,6 +160,26 @@ is not the current `git rev-parse HEAD`, the notes predate later commits — say
 and offer a full re-run; never rewrite the notes in this mode.
 Entries not in the file are not added (re-run the full skill for that). No file yet → tell the user
 and stop. Report how many entries were scored and how many are `read`.
+
+## 3b. Figma links — only from a source that names them
+
+Fill `figma` / `figmaRefs` **only** from something that already pairs this file or component with a
+Figma node: the task's plan or ticket, a Figma handoff doc's node → component map, a figma.com URL
+in the code or its comments, or a Code Connect mapping. Never guess, never search Figma for a
+"close" match, never derive a node from a name. No source → no link, and say nothing about it.
+
+- `figma` on the entry: the one component the file builds (the screen or component itself).
+- `figmaRefs` on a note: when the note mentions another component that has a known link from those
+  sources, add it there — the reader gets `name ↗` beside the note.
+- `name` is the component's name as the source gives it; `url` is the full node link (`node-id=12-345`).
+
+### `--links-only`
+
+The user says `--links-only` (or asks to "just add the Figma links"): like `--risk-only`, but for
+`figma` / `figmaRefs` — read the existing `claude-review.json`, add or update those fields from the
+sources above, write everything else back unchanged (re-serialised is fine), set `writtenAt` to now,
+keep `head` and report if it is behind HEAD. Never rewrite notes or scores in this mode. Report how
+many entries and notes got links and which sources they came from.
 
 ## 4. Comments — short, concise, explain well
 
@@ -285,10 +311,10 @@ Bad: `This function sets up a listener that listens for file changes and then ca
 
 ## 5. Finish
 
-Check before writing: every `order` entry has a `risk` and every `read` one a concrete `riskWhy`, every non-deleted file in `scope.json` has a big-picture note, every
+Check before writing: every `order` entry has a `risk` and every `read` one a concrete `riskWhy`, every `figma` / `figmaRefs` link has a named source (§3b), every non-deleted file in `scope.json` has a big-picture note, every
 non-trivial changed block has a block note, everything a big-picture note names that lives in the
 same file has a follow-up note at its line, no note just restates its code, every `order` entry and
 note path is in `scope.json`, and each new pattern names its precedent (or says none).
 
-Tell the user in one or two lines: the mode (whole branch / since last commit), how many files were ordered (and how many are `read`), how many notes you wrote, and that
+Tell the user in one or two lines: the mode (whole branch / since last commit), how many files were ordered (and how many are `read`), how many notes you wrote, how many Figma links and from which sources, and that
 they should turn on Vetty's **Guided Review** toggle to see it. Re-run to update; the file is replaced.

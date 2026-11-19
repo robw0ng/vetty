@@ -246,6 +246,11 @@ function clickPreview(rel) {
   return !dbl; // single → preview; double → pinned (non-preview)
 }
 
+/** Row action: open the Figma component the guided entry links (external browser / Figma app). */
+function openFigma(item) {
+  if (item?.figma?.url) vscode.env.openExternal(vscode.Uri.parse(item.figma.url));
+}
+
 async function treeOpenFile(item, sel) {
   const cwd = getCwd();
   const rels = selectedRels(item, sel);
@@ -367,6 +372,6 @@ async function treeOpenUnviewed(context) {
 module.exports = {
   pickFolder, openFiles, openAll, openByViewed,
   applyViewed, clearViewed, selectedRels, copyPaths,
-  treeOpenFile, treeOpenDiff, treeSetViewed, treeSetIgnored, fetchAndRefresh,
+  treeOpenFile, treeOpenDiff, treeSetViewed, treeSetIgnored, fetchAndRefresh, openFigma,
   treeMarkAllViewed, treeMarkAllUnviewed, treePickBranch, treeOpenUnviewed,
 };

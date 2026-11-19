@@ -67,15 +67,15 @@ paste back → the agent fixes exactly those → **since-last-review** shows you
 Ask any Claude Code session to **"annotate this branch for Vetty"**. It writes
 `<git-dir>/vetty/claude-review.json` (one per worktree, tied to the branch):
 
-- **order**: files in an intuitive review order, each with a one-line why and a risk score
-  (`read` / `skim` / `skip`) with its reason.
+- **order**: files in an intuitive review order, each with a one-line why, a risk score
+  (`read` / `skim` / `skip`) with its reason, and the Figma component it builds when a source names it.
 - **comments**: short context notes at specific lines (bullets, tables for state matrices).
 
 Vetty picks it up live. Turn on **Guided Review** (VS Code: Review view **⋯** menu; Rider: toolbar):
 
 - **On**: Unviewed/Viewed follow Claude's order, each row starts with its number (`#3 - foo.ts`) and a
   red circle (read closely) or yellow triangle (skim) replaces its file icon (VS Code; the why and the
-  risk reason are in its tooltip), `j`/`k` follow it,
+  risk reason are in its tooltip; a linked Figma component adds an "Open in Figma" row action), `j`/`k` follow it,
   and Claude's notes appear inline and in the Comments sidebar as read-only "Claude" threads.
 - **Off**: regular path order, and Claude's notes are hidden.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.123
+
+- **Figma links in the guided review** (VS Code). A review entry can name the Figma component its
+  file builds: the row gets an "Open in Figma" action (hover and right-click) and the link in its
+  tooltip. A note can list other components it mentions; they render as `name ↗` links inside the
+  note and in the Comments view. Nothing shows when absent. The vetty-review skill fills links only
+  from a source that already names them (plan/ticket, handoff doc, a figma.com URL in the code, Code
+  Connect), never by guessing; `--links-only` adds them to an existing review.
+
 ## 0.0.122
 
 - **Guided order number leads the row, risk is the row icon** (VS Code): `#3 - foo.ts`; a red

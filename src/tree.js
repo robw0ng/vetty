@@ -147,7 +147,7 @@ class DiffTree {
     const present = new Set(this.files);
     const ignored = getIgnored(this.context, this.base);
     for (const [rel, e] of review.order)
-      if (present.has(rel) && !ignored.has(rel)) map.set(rel, { n: map.size + 1, note: e.note, risk: e.risk, riskWhy: e.riskWhy });
+      if (present.has(rel) && !ignored.has(rel)) map.set(rel, { n: map.size + 1, note: e.note, risk: e.risk, riskWhy: e.riskWhy, figma: e.figma });
     return map;
   }
 
@@ -585,6 +585,7 @@ class DiffTree {
       md.appendMarkdown(`\n---\n\n**Guided #${step.n}**`);
       if (step.note) md.appendText(`  ·  ${step.note}`);
       if (step.risk) md.appendMarkdown('\n\n').appendMarkdown(`**${RISK_LABEL[step.risk]}**`).appendText(step.riskWhy ? ` — ${step.riskWhy}` : '');
+      if (step.figma) md.appendMarkdown('\n\nFigma: [').appendText(step.figma.name).appendMarkdown(`](${step.figma.url})`);
     } else if (!isIgnored && this.steps().size) {
       md.appendMarkdown('\n---\n\n_Not in guided review_ — re-run the annotation to cover this file.');
     }
@@ -632,13 +633,16 @@ class DiffTree {
     //   -snap   = unviewed with a last-viewed snapshot → row offers "Revert to Last Viewed" inline
     //   -staged = in the index → drives Stage↔Unstage and View & Stage / Unview & Unstage labels
     //   -clean  = no uncommitted changes (committed) → Stage / & Stage / Revert Changes all hide
+    //   +figma  = the guided entry links a Figma component → "Open in Figma" row action (sits before
+    //             the stage suffix so the `-(staged|clean)$` and `^file-…` matches above still hold)
     const snap = !!rePart;
     const isClean =
       !this.staged?.has(rel) && !this.dirty?.has(rel) && this.status.get(rel) !== 'U';
     const suffix = isIgnored ? '' : this.staged?.has(rel) ? '-staged' : isClean ? '-clean' : '';
+    it.figma = step?.figma || undefined; // for vetty.openFigma
     it.contextValue = isIgnored
       ? 'file-ignored'
-      : (viewed ? 'file-viewed' : snap ? 'file-unviewed-snap' : 'file-unviewed') + suffix;
+      : (viewed ? 'file-viewed' : snap ? 'file-unviewed-snap' : 'file-unviewed') + (it.figma ? '+figma' : '') + suffix;
     it.tooltip = this._tooltip(rel, { isIgnored, viewed, snap, isClean, nComments, step });
     // During a search, clicking the row toggles its matches (no command) instead of opening.
     if (!hits) {

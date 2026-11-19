@@ -62,6 +62,7 @@ function activate(context) {
     vscode.commands.registerCommand('vetty.treeOpenUnviewed', () => cmds.treeOpenUnviewed(context)),
     vscode.commands.registerCommand('vetty.treeOpenFile', (item, sel) => cmds.treeOpenFile(item, sel)),
     vscode.commands.registerCommand('vetty.treeOpenDiff', (item, sel) => cmds.treeOpenDiff(item, sel)),
+    vscode.commands.registerCommand('vetty.openFigma', (item) => cmds.openFigma(item)),
     vscode.commands.registerCommand('vetty.treeView', (item, sel) => cmds.treeSetViewed(context, item, sel, true)),
     vscode.commands.registerCommand('vetty.treeUnview', (item, sel) => cmds.treeSetViewed(context, item, sel, false)),
     // Same handlers, stage-on-view titles ("View & Stage") — menus swap on config.vetty.stageOnView.
