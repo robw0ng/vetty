@@ -2,15 +2,16 @@
 
 ## 0.0.122
 
-- **Guided order number leads the row** (VS Code): `❗3 foo.ts`, `⚠️7 bar.ts`, `12 baz.ts`. In a narrow
-  sidebar the number and risk sign sat at the end of the row and were the first thing cut off.
+- **Guided order number leads the row, risk is the row icon** (VS Code): `#3 - foo.ts`; a red
+  warning icon (read closely) or a yellow one (skim) replaces the file icon, skip/unscored keep it.
+  In a narrow sidebar the number sat at the end of the row and was the first thing cut off.
   Rows outside the guided order are unchanged; the tooltip still carries the why and the risk reason.
 
 ## 0.0.121
 
 - **Risk score per file in the guided review** (VS Code). The vetty-review skill now scores every
-  file `read` / `skim` / `skip` with a one-line reason; the Review row shows ❗ (read closely) or
-  ⚠️ (skim) in front of its `#n`, and the tooltip gives the reason. Old review files (no score) look
+  file `read` / `skim` / `skip` with a one-line reason; the Review row shows it (see 0.0.122), and
+  the tooltip gives the reason. Old review files (no score) look
   as before. Skill: `--risk-only` adds scores to an existing review without rewriting the notes.
   Rider ignores the new fields (its order view is unchanged).
 

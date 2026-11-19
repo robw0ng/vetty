@@ -13,7 +13,9 @@ const {
 
 const PAGE_SIZE = 500; // flat-view rows per group before a "Show more" row appears
 const RISK_LABEL = { read: 'Read closely', skim: 'Skim', skip: 'Skip' }; // Claude's per-file risk score (tooltip)
-const RISK_SIGN = { read: '❗', skim: '⚠️', skip: '' }; // in front of the order number on the row; skip/unscored show nothing
+// Risk replaces the row's file-type icon: a warning codicon, red for read, yellow for skim. List colours
+// are tuned for tree rows in light and dark themes. skip/unscored keep the normal file icon.
+const RISK_ICON = { read: 'list.errorForeground', skim: 'list.warningForeground' };
 
 // Line counts for untracked files, cached by (mtime, size) — refreshes fire every ~400ms, so
 // without the cache every untracked file would be re-read on each one. null = huge/binary/unreadable.
@@ -587,10 +589,10 @@ class DiffTree {
     const hits = this.searchMatches && this.searchMatches.get(rel);
     // Leading stage marker: `*` staged, `^` staged but edited since staging (restage before commit).
     const stageMark = this.staleStaged?.has(rel) ? '^ ' : this.staged?.has(rel) ? '* ' : '';
-    // Guided order: risk sign + number lead the label ("❗3 foo.ts") — in the description they were the
-    // first thing a narrow sidebar cut off. Nothing reads the label back: sort/reveal/decorations use rel.
+    // Guided order: the number leads the label ("#3 - foo.ts") — in the description it was the first
+    // thing a narrow sidebar cut off. Nothing reads the label back: sort/reveal/decorations use rel.
     const step = this.steps().get(rel);
-    const stepPart = step ? `${RISK_SIGN[step.risk] ?? ''}${step.n} ` : '';
+    const stepPart = step ? `#${step.n} - ` : '';
     const it = new vscode.TreeItem(
       stageMark + stepPart + path.basename(rel), // filename first (after the guided number), like Source Control
       hits ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None
@@ -617,6 +619,7 @@ class DiffTree {
     it.rel = rel;
     it.id = `file:${this.base}:${rel}`; // stable id so reveal() can match across refreshes
     it.resourceUri = vscode.Uri.file(path.join(cwd, rel));
+    if (RISK_ICON[step?.risk]) it.iconPath = new vscode.ThemeIcon('warning', new vscode.ThemeColor(RISK_ICON[step.risk]));
     // Suffixes (menu when-clauses match by prefix/regex so they stay invisible unless asked for):
     //   -snap   = unviewed with a last-viewed snapshot → row offers "Revert to Last Viewed" inline
     //   -staged = in the index → drives Stage↔Unstage and View & Stage / Unview & Unstage labels
