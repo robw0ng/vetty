@@ -13,7 +13,7 @@ const {
 
 const PAGE_SIZE = 500; // flat-view rows per group before a "Show more" row appears
 const RISK_LABEL = { read: 'Read closely', skim: 'Skim', skip: 'Skip' }; // Claude's per-file risk score (tooltip)
-const RISK_SIGN = { read: '❗ ', skim: '⚠️ ', skip: '' }; // in front of the #n on the row; skip/unscored show nothing
+const RISK_SIGN = { read: '❗', skim: '⚠️', skip: '' }; // in front of the order number on the row; skip/unscored show nothing
 
 // Line counts for untracked files, cached by (mtime, size) — refreshes fire every ~400ms, so
 // without the cache every untracked file would be re-read on each one. null = huge/binary/unreadable.
@@ -587,8 +587,12 @@ class DiffTree {
     const hits = this.searchMatches && this.searchMatches.get(rel);
     // Leading stage marker: `*` staged, `^` staged but edited since staging (restage before commit).
     const stageMark = this.staleStaged?.has(rel) ? '^ ' : this.staged?.has(rel) ? '* ' : '';
+    // Guided order: risk sign + number lead the label ("❗3 foo.ts") — in the description they were the
+    // first thing a narrow sidebar cut off. Nothing reads the label back: sort/reveal/decorations use rel.
+    const step = this.steps().get(rel);
+    const stepPart = step ? `${RISK_SIGN[step.risk] ?? ''}${step.n} ` : '';
     const it = new vscode.TreeItem(
-      stageMark + path.basename(rel), // filename first, like Source Control
+      stageMark + stepPart + path.basename(rel), // filename first (after the guided number), like Source Control
       hits ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None
     );
     const s = this.stat.get(rel);
@@ -605,10 +609,7 @@ class DiffTree {
     const rePart =
       !viewedNow && !isIgnored && reviewedBlob(getViewed(this.context, this.base), rel) ? '↻' : ''; // edited since viewed (tooltip explains)
     const wtPart = this.wtOnly?.has(rel) ? 'uncommitted' : ''; // not in the branch diff (tooltip explains)
-    // Claude's review order: `#n` (+ a risk sign in front) — its one-line why and the risk reason are in the tooltip.
-    const step = this.steps().get(rel);
-    const stepPart = step ? `${RISK_SIGN[step.risk] ?? ''}#${step.n}` : '';
-    it.description = [stepPart, groupPart, matchPart, counts, wtPart, commentPart, rePart, dirPart]
+    it.description = [groupPart, matchPart, counts, wtPart, commentPart, rePart, dirPart]
       .filter(Boolean)
       .join('  ·  ');
     if (hits) it.matches = hits; // makes the row expandable into its matching lines

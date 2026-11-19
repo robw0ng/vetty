@@ -73,8 +73,8 @@ Ask any Claude Code session to **"annotate this branch for Vetty"**. It writes
 
 Vetty picks it up live. Turn on **Guided Review** (VS Code: Review view **⋯** menu; Rider: toolbar):
 
-- **On**: Unviewed/Viewed follow Claude's order, each row shows `#n` with ❗ (read closely) or ⚠️ (skim) in
-  front (VS Code; the why and the risk reason are in its tooltip), `j`/`k` follow it,
+- **On**: Unviewed/Viewed follow Claude's order, each row starts with its number, with ❗ (read closely) or
+  ⚠️ (skim) in front (VS Code; the why and the risk reason are in its tooltip), `j`/`k` follow it,
   and Claude's notes appear inline and in the Comments sidebar as read-only "Claude" threads.
 - **Off**: regular path order, and Claude's notes are hidden.
 

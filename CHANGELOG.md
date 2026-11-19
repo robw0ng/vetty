@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.122
+
+- **Guided order number leads the row** (VS Code): `❗3 foo.ts`, `⚠️7 bar.ts`, `12 baz.ts`. In a narrow
+  sidebar the number and risk sign sat at the end of the row and were the first thing cut off.
+  Rows outside the guided order are unchanged; the tooltip still carries the why and the risk reason.
+
 ## 0.0.121
 
 - **Risk score per file in the guided review** (VS Code). The vetty-review skill now scores every

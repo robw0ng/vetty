@@ -7,7 +7,7 @@ description: Annotate the current branch (or just the changes since the last com
 
 Vetty reads one file per git worktree and shows it live:
 
-- **order** → with **Guided Review** on, the Review list follows this order. Rows show `#n`; your note is the row tooltip.
+- **order** → with **Guided Review** on, the Review list follows this order. Rows start with the number (with ❗ or ⚠️ for risk); your note is the row tooltip.
   Each entry's **risk** (`read` / `skim` / `skip`) tells the reader how closely to read the file; its `riskWhy` is in the tooltip.
 - **comments** → with Guided Review on, read-only "Claude" notes inline at the line and in the Comments sidebar.
 
