@@ -687,7 +687,7 @@
         {
           "command": "vetty.openFigma",
           "when": "view == vettyView && viewItem =~ /\\+figma/",
-          "group": "inline@4"
+          "group": "inline@0"
         },
         {
           "command": "vetty.treeView",
