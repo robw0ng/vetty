@@ -168,7 +168,11 @@ Figma node: the task's plan or ticket, a Figma handoff doc's node → component 
 in the code or its comments, or a Code Connect mapping. Never guess, never search Figma for a
 "close" match, never derive a node from a name. No source → no link, and say nothing about it.
 
-- `figma` on the entry: the one component the file builds (the screen or component itself).
+- `figma` on the entry: the one component the file builds (the screen or component itself). Only a link
+  that names that component's own node counts; a whole board or page link (a brief's "board 12:345")
+  is not a source for a file's `figma`.
+- A file that renders only part of a drawn screen or component gets a `figmaRefs` entry on the relevant
+  note (the screen it contributes to), not `figma`.
 - `figmaRefs` on a note: when the note mentions another component that has a known link from those
   sources, add it there — the reader gets `name ↗` beside the note.
 - `name` is the component's name as the source gives it; `url` is the full node link (`node-id=12-345`).
