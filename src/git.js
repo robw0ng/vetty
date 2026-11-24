@@ -26,16 +26,62 @@ function getCwd() {
 function gitDirPath() {
   return gitDir;
 }
+let subRepo = ''; // the sub-folder Vetty settled on when the workspace folder itself is not a repo
+const SUB_REPO_KEY = 'vetty.subRepo'; // + '.' + folder → the chosen sub-folder (several candidates)
+async function resolveAt(dir) {
+  repoRoot = path.normalize((await git(dir, ['rev-parse', '--show-toplevel'])).trim()) || null;
+  gitDir = path.normalize((await git(dir, ['rev-parse', '--absolute-git-dir'])).trim()) || null;
+}
+/** Immediate sub-folders of `dir` that are git checkouts (a `.git` dir or file). */
+function subRepos(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && fs.existsSync(path.join(dir, d.name, '.git')))
+      .map((d) => d.name);
+  } catch {
+    return [];
+  }
+}
+/** The sub-folder in use when the workspace folder sits one level above the repo; '' otherwise. */
+function repoSubfolder() {
+  return subRepo;
+}
 async function resolveRepoRoot() {
   repoRoot = null;
   gitDir = null;
+  subRepo = '';
   const ws = workspaceFolderPath();
   if (!ws) return;
   try {
-    repoRoot = path.normalize((await git(ws, ['rev-parse', '--show-toplevel'])).trim()) || null;
-    gitDir = path.normalize((await git(ws, ['rev-parse', '--absolute-git-dir'])).trim()) || null;
+    await resolveAt(ws);
+    return;
   } catch {
-    // not a git repo — getCwd() falls back to the folder itself
+    // not a git repo — maybe the folder was opened one level above its checkout (C:\work\US-1 holding
+    // .\mobile). Exactly one repo below → use it; several → ask once and remember; none → getCwd()
+    // stays the folder and the pickers explain instead of listing nothing.
+  }
+  const subs = subRepos(ws);
+  let pick = subs.length === 1 ? subs[0] : null;
+  if (!pick && subs.length > 1) {
+    const saved = app.context?.workspaceState.get(`${SUB_REPO_KEY}.${ws}`);
+    if (subs.includes(saved)) pick = saved;
+    else {
+      const chosen = await vscode.window.showQuickPick(
+        subs.map((name) => ({ label: name, description: path.join(ws, name), name })),
+        { placeHolder: `${path.basename(ws)} is not a git repo — review which checkout below it?` }
+      );
+      pick = chosen?.name ?? null;
+      if (pick) await app.context?.workspaceState.update(`${SUB_REPO_KEY}.${ws}`, pick);
+    }
+  }
+  if (!pick) return;
+  try {
+    await resolveAt(path.join(ws, pick));
+    subRepo = pick;
+    dbg(`workspace folder is not a repo — using ${pick}`);
+  } catch {
+    repoRoot = null;
+    gitDir = null;
   }
 }
 
@@ -295,7 +341,7 @@ async function detectGh(cwd) {
 }
 
 module.exports = {
-  FOLDER_KEY, workspaceFolderPath, getCwd, gitDirPath, resolveRepoRoot, watchGitDir, isSelfIndexWrite,
+  FOLDER_KEY, workspaceFolderPath, getCwd, gitDirPath, repoSubfolder, resolveRepoRoot, watchGitDir, isSelfIndexWrite,
   git, gitStdin, gitBlobBytes, gitAddChunked, mergeBaseRef, resetMergeBaseMemo, headRef, refTip,
   gh, ghAvailable, prEnabled, updatePrMode, detectGh,
 };

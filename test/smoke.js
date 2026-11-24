@@ -229,7 +229,7 @@ assert.ok(
     fs.writeFileSync(path.join(dir, goneRel), 'resurrected\n');
     assert.ok(!core.isViewed(dir, tomb, goneRel), 'tombstone unviewed once the file returns');
     fs.rmSync(dir, { recursive: true, force: true });
-    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => ownIndexWritesAreSuppressed());
+    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => folderAboveRepoResolves()).then(() => ownIndexWritesAreSuppressed());
   });
 }
 
@@ -631,6 +631,64 @@ async function refFileReadsMatchGit() {
     cp.execFile = origExecFile;
     restore();
     clean();
+  }
+}
+
+
+// Workspace folder one level ABOVE the checkout (C:\work\US-1 holding .\mobile): one repo below → used
+// and named; two → asked once, remembered; none → no git dir, so the pickers explain instead of
+// listing nothing (the empty-base-list bug).
+async function folderAboveRepoResolves() {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { execFileSync } = require('child_process');
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vetty-above-')));
+  const g = (cwd, ...a) => execFileSync('git', a, { cwd, stdio: 'pipe' }).toString().trim();
+  const mkRepo = (name) => {
+    const d = path.join(root, name);
+    g(root, 'init', '-q', '-b', name, d);
+    g(d, 'config', 'user.email', 't@t');
+    g(d, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(d, 'a.txt'), 'a\n');
+    g(d, 'add', '-A');
+    g(d, 'commit', '-qm', 'init');
+    return d;
+  };
+  const { core, vs, restore } = freshSrc(root);
+  const asked = [];
+  vs.window.showQuickPick = async (items) => { asked.push(items.map((i) => i.label)); return items.find((i) => i.name === 'two'); };
+  try {
+    core.app.context = fakeContext();
+    // none
+    fs.mkdirSync(path.join(root, 'notes'));
+    await core.resolveRepoRoot();
+    assert.strictEqual(core.gitDirPath(), null, 'no repo below → no git dir');
+    assert.strictEqual(core.getCwd(), root, 'no repo below → cwd stays the folder');
+    assert.strictEqual(core.repoSubfolder(), '');
+    // one
+    const one = mkRepo('one');
+    await core.resolveRepoRoot();
+    assert.strictEqual(core.getCwd(), one, 'one repo below → used');
+    assert.strictEqual(core.repoSubfolder(), 'one', 'named in the header');
+    assert.strictEqual(await core.currentBranch(one), 'one', 'branch resolves inside the sub-repo');
+    assert.deepStrictEqual(asked, [], 'one candidate → no question');
+    // several → asked once, remembered
+    mkRepo('two');
+    await core.resolveRepoRoot();
+    assert.deepStrictEqual(asked, [['one', 'two']], 'two candidates → asked');
+    assert.strictEqual(core.repoSubfolder(), 'two', 'the pick is used');
+    await core.resolveRepoRoot();
+    assert.strictEqual(asked.length, 1, 'remembered — not asked again');
+    assert.strictEqual(core.repoSubfolder(), 'two');
+    // the folder itself IS a repo → it wins, nothing below is considered
+    g(root, 'init', '-q', '-b', 'top');
+    await core.resolveRepoRoot();
+    assert.strictEqual(core.getCwd(), root, 'folder is a repo → itself');
+    assert.strictEqual(core.repoSubfolder(), '');
+  } finally {
+    restore();
+    fs.rmSync(root, { recursive: true, force: true });
   }
 }
 

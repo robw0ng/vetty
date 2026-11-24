@@ -409,7 +409,8 @@ class DiffTree {
     vscode.commands.executeCommand('setContext', 'vetty.hasBase', !!this.base); // drives viewsWelcome
     const cwd = getCwd();
     const order = this.guidedSummary();
-    const mode = `range: ${DIFF_RANGE_SHORT[diffRange(this.context)]} · compare: ${sinceReviewOn(this.context) ? 'last viewed' : 'base'}${order}`;
+    const sub = core.repoSubfolder();
+    const mode = `${sub ? `repo: ${sub} · ` : ''}range: ${DIFF_RANGE_SHORT[diffRange(this.context)]} · compare: ${sinceReviewOn(this.context) ? 'last viewed' : 'base'}${order}`;
     if (!cwd || !this.base) {
       app.diffTreeView.description = mode;
       app.diffTreeView.badge = undefined;

@@ -260,7 +260,12 @@ async function pickBranchList(context, cwd) {
     return [];
   });
 
-  const pick = await vscode.window.showQuickPick(itemsPromise, {
+  const items = await itemsPromise;
+  if (!items.length) {
+    vscode.window.showWarningMessage(`No local branches to pick from in ${cwd}.`); // never an empty list
+    return null;
+  }
+  const pick = await vscode.window.showQuickPick(items, {
     placeHolder: 'Diff against which local branch?',
   });
   return pick ? pick.branch : null;

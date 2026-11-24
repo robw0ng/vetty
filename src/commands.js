@@ -42,6 +42,11 @@ async function pickFolder(context) {
 /** Branch picker: the terminal-picker-style tree webview, with the flat QuickPick as the fallback if
  *  the tree can't be built (odd repos: unborn HEAD, no reflog). Both live in src/branchpick.js. */
 async function pickBranch(context, cwd) {
+  if (!core.gitDirPath()) {
+    // Never an empty picker: say what's wrong (folder opened above the repo, or not a repo at all).
+    vscode.window.showWarningMessage(`No git repository in ${cwd} — open the repo folder.`);
+    return null;
+  }
   let base;
   try {
     base = await pickBranchTree(context, cwd);

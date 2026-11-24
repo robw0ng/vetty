@@ -2,6 +2,11 @@
 
 ## 0.0.123
 
+- **Folder opened one level above the repo** (VS Code): Vetty now finds the checkout below it (one
+  → used, named as `repo: <folder>` in the Review header; several → a one-time pick, remembered).
+  With no repository at all, picking a base says so ("No git repository in <folder> — open the repo
+  folder") instead of showing an empty branch list.
+
 - **Figma links in the guided review** (VS Code). A review entry can name the Figma component its
   file builds: the row gets an "Open in Figma" action (hover and right-click) and the link in its
   tooltip. A note can list other components it mentions; they render as `name ↗` links inside the
