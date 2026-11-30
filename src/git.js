@@ -46,6 +46,11 @@ function subRepos(dir) {
 function repoSubfolder() {
   return subRepo;
 }
+/** Remember `name` as the checkout to review under the workspace folder (resolveRepoRoot applies it). */
+async function setSubRepo(name) {
+  const ws = workspaceFolderPath();
+  if (ws) await app.context?.workspaceState.update(`${SUB_REPO_KEY}.${ws}`, name);
+}
 async function resolveRepoRoot() {
   repoRoot = null;
   gitDir = null;
@@ -60,20 +65,11 @@ async function resolveRepoRoot() {
     // .\mobile). Exactly one repo below → use it; several → ask once and remember; none → getCwd()
     // stays the folder and the pickers explain instead of listing nothing.
   }
+  // Several checkouts: the remembered one, else the first — the base-branch button offers the switch
+  // (commands.pickSubRepo), so nothing pops up at activation.
   const subs = subRepos(ws);
-  let pick = subs.length === 1 ? subs[0] : null;
-  if (!pick && subs.length > 1) {
-    const saved = app.context?.workspaceState.get(`${SUB_REPO_KEY}.${ws}`);
-    if (subs.includes(saved)) pick = saved;
-    else {
-      const chosen = await vscode.window.showQuickPick(
-        subs.map((name) => ({ label: name, description: path.join(ws, name), name })),
-        { placeHolder: `${path.basename(ws)} is not a git repo — review which checkout below it?` }
-      );
-      pick = chosen?.name ?? null;
-      if (pick) await app.context?.workspaceState.update(`${SUB_REPO_KEY}.${ws}`, pick);
-    }
-  }
+  const saved = app.context?.workspaceState.get(`${SUB_REPO_KEY}.${ws}`);
+  const pick = subs.includes(saved) ? saved : subs[0];
   if (!pick) return;
   try {
     await resolveAt(path.join(ws, pick));
@@ -341,7 +337,7 @@ async function detectGh(cwd) {
 }
 
 module.exports = {
-  FOLDER_KEY, workspaceFolderPath, getCwd, gitDirPath, repoSubfolder, resolveRepoRoot, watchGitDir, isSelfIndexWrite,
+  FOLDER_KEY, workspaceFolderPath, getCwd, gitDirPath, repoSubfolder, subRepos, setSubRepo, resolveRepoRoot, watchGitDir, isSelfIndexWrite,
   git, gitStdin, gitBlobBytes, gitAddChunked, mergeBaseRef, resetMergeBaseMemo, headRef, refTip,
   gh, ghAvailable, prEnabled, updatePrMode, detectGh,
 };

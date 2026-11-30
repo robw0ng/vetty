@@ -2,6 +2,7 @@
 // tree-row actions. Thin glue over core (state) and review-nav (open behaviors).
 const vscode = require('vscode');
 const path = require('path');
+const fs = require('fs');
 const core = require('./core');
 const {
   app, refreshTree, getCwd, git, stageOnView, unstageOnUnview, mergeBaseRef, untrackedFiles,
@@ -32,11 +33,20 @@ async function pickFolder(context) {
   );
   if (!pick) return;
   await context.workspaceState.update(FOLDER_KEY, pick.fsPath);
+  await rewireRepo(context);
+}
+
+/** After the repo under review changed (folder pick / checkout pick): re-resolve and rebuild
+ *  everything bound to the old repo. Comment threads are rehydrated here explicitly — resolveBase
+ *  only does that when the branch NAME changes, and two checkouts on `main` would otherwise keep
+ *  the old repo's threads and persist them under the new repo's key. */
+async function rewireRepo(context) {
   await resolveRepoRoot();
-  hashCache.clear(); // keyed by bare rel — another folder's same-named file must not hit it (marks themselves are keyed by repo path + branch)
+  hashCache.clear(); // keyed by bare rel — another repo's same-named file must not hit it (marks themselves are keyed by repo path + branch)
+  require('./comments').onBranchChanged(context); // lazy — comments requires core at top level
   watchGitDir(context, app.bumpReload);
   await detectGh(getCwd());
-  await app.diffTree.load();
+  await app.diffTree.load(true);
 }
 
 /** Branch picker: the terminal-picker-style tree webview, with the flat QuickPick as the fallback if
@@ -352,7 +362,35 @@ async function treeSetIgnored(context, item, sel, makeIgnored) {
   refreshTree();
 }
 
+/** The folder holds several checkouts (C:\work\US-1 with .\core and .\mobile): pick which one Vetty
+ *  reviews — name, its branch, the current one marked, 📝 when it has a guided review. Switching
+ *  re-wires the whole review (scope, base, notes) like pickFolder and is remembered per folder.
+ *  Returns false when the user cancelled. */
+async function pickSubRepo(context) {
+  const ws = workspaceFolderPath();
+  if (!ws || !core.repoSubfolder()) return true; // the folder is the repo itself (or there is none)
+  const subs = core.subRepos(ws);
+  if (subs.length < 2) return true; // single checkout below
+  const cur = core.repoSubfolder();
+  const items = await Promise.all(subs.map(async (name) => {
+    const dir = path.join(ws, name);
+    const [branch, gitDir] = await Promise.all([
+      git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']).then((s) => s.trim()).catch(() => '?'),
+      git(dir, ['rev-parse', '--absolute-git-dir']).then((s) => s.trim()).catch(() => ''),
+    ]);
+    const reviewed = gitDir && fs.existsSync(path.join(gitDir, 'vetty', 'claude-review.json'));
+    return { label: `${name === cur ? '$(check) ' : ''}${name}`, description: `${branch}${reviewed ? '  📝' : ''}`, name };
+  }));
+  const pick = await vscode.window.showQuickPick(items, { placeHolder: 'Review which repository?' });
+  if (!pick) return false;
+  if (pick.name === cur) return true;
+  await core.setSubRepo(pick.name);
+  await rewireRepo(context);
+  return true;
+}
+
 async function treePickBranch(context) {
+  if (!(await pickSubRepo(context))) return;
   const cwd = getCwd();
   if (!cwd) {
     vscode.window.showErrorMessage('Open a folder first.');

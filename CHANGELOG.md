@@ -3,7 +3,10 @@
 ## 0.0.123
 
 - **Folder opened one level above the repo** (VS Code): Vetty now finds the checkout below it (one
-  → used, named as `repo: <folder>` in the Review header; several → a one-time pick, remembered).
+  → used, named as `repo: <folder>` in the Review header; several → the Change Base Branch button
+  first asks which repository — name, its branch, the current one marked, 📝 when it has a guided
+  review — then opens the branch picker for it; the choice switches the whole review and is
+  remembered per folder).
   With no repository at all, picking a base says so ("No git repository in <folder> — open the repo
   folder") instead of showing an empty branch list.
 

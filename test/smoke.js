@@ -657,7 +657,7 @@ async function folderAboveRepoResolves() {
   };
   const { core, vs, restore } = freshSrc(root);
   const asked = [];
-  vs.window.showQuickPick = async (items) => { asked.push(items.map((i) => i.label)); return items.find((i) => i.name === 'two'); };
+  vs.window.showQuickPick = async (items) => { asked.push(items.map((i) => i.label)); return undefined; };
   try {
     core.app.context = fakeContext();
     // none
@@ -673,14 +673,19 @@ async function folderAboveRepoResolves() {
     assert.strictEqual(core.repoSubfolder(), 'one', 'named in the header');
     assert.strictEqual(await core.currentBranch(one), 'one', 'branch resolves inside the sub-repo');
     assert.deepStrictEqual(asked, [], 'one candidate → no question');
-    // several → asked once, remembered
+    // several → no popup at activation: the first checkout until the base button switches it
     mkRepo('two');
     await core.resolveRepoRoot();
-    assert.deepStrictEqual(asked, [['one', 'two']], 'two candidates → asked');
-    assert.strictEqual(core.repoSubfolder(), 'two', 'the pick is used');
+    assert.deepStrictEqual(asked, [], 'several candidates → nothing asked at activation');
+    assert.deepStrictEqual(core.subRepos(root), ['one', 'two']);
+    assert.strictEqual(core.repoSubfolder(), 'one', 'first checkout by default');
+    await core.setSubRepo('two'); // what the repo QuickPick does
     await core.resolveRepoRoot();
-    assert.strictEqual(asked.length, 1, 'remembered — not asked again');
-    assert.strictEqual(core.repoSubfolder(), 'two');
+    assert.strictEqual(core.repoSubfolder(), 'two', 'the remembered pick applies');
+    assert.strictEqual(await core.currentBranch(core.getCwd()), 'two', 'branch resolves inside the switched repo');
+    await core.setSubRepo('gone');
+    await core.resolveRepoRoot();
+    assert.strictEqual(core.repoSubfolder(), 'one', 'a vanished memory falls back to the first');
     // the folder itself IS a repo → it wins, nothing below is considered
     g(root, 'init', '-q', '-b', 'top');
     await core.resolveRepoRoot();
