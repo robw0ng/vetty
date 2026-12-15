@@ -229,7 +229,7 @@ assert.ok(
     fs.writeFileSync(path.join(dir, goneRel), 'resurrected\n');
     assert.ok(!core.isViewed(dir, tomb, goneRel), 'tombstone unviewed once the file returns');
     fs.rmSync(dir, { recursive: true, force: true });
-    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => folderAboveRepoResolves()).then(() => ownIndexWritesAreSuppressed());
+    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => folderAboveRepoResolves()).then(() => agentStagingIsNotAReview()).then(() => ownIndexWritesAreSuppressed());
   });
 }
 
@@ -694,6 +694,77 @@ async function folderAboveRepoResolves() {
   } finally {
     restore();
     fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+
+// Stage-on-view: "staged outside Vetty = reviewed" must not fire inside an agent's `git add` →
+// `git commit` window (that stamped the agent's content as reviewed, so a changed file stayed
+// Viewed), must still fire for a file a person leaves staged, and never for a file with an open comment.
+async function agentStagingIsNotAReview() {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { execFileSync } = require('child_process');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vetty-stage-')));
+  const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString().trim();
+  const w = (rel, text) => fs.writeFileSync(path.join(dir, rel), text);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { core, tree, vs, restore } = freshSrc(dir);
+  vs.workspace.getConfiguration = () => ({ get: (k, d) => (k === 'stageOnView' ? true : d) });
+  try {
+    g('init', '-q', '-b', 'master');
+    g('config', 'user.email', 't@t');
+    g('config', 'user.name', 't');
+    for (const f of ['a.txt', 'b.txt', 'c.txt']) w(f, `${f}\n1\n`);
+    g('add', '-A');
+    g('commit', '-qm', 'base');
+    g('checkout', '-q', '-b', 'feat');
+    for (const f of ['a.txt', 'b.txt', 'c.txt']) w(f, `${f}\n2\n`);
+    g('add', '-A');
+    g('commit', '-qm', 'feat');
+    const ctx = fakeContext();
+    core.app.context = ctx;
+    await core.resolveRepoRoot();
+    await core.setBaseFor(ctx, 'feat', 'master');
+    const t = new tree.DiffTree(ctx);
+    core.app.diffTree = t;
+    t.autoStageDwellMs = 150; // the real 2.5 s, scaled for the test
+    await t.load();
+    // The person reviews a.txt (mark + snapshot of its content).
+    const viewed = core.getViewed(ctx, 'master');
+    viewed['a.txt'] = await core.viewedEntry(dir, 'a.txt');
+    await core.setViewed(ctx, 'master', viewed);
+    assert.ok(core.isViewed(dir, viewed, 'a.txt'), 'setup: a.txt viewed');
+    // An agent changes it and commits: `git add` → a Vetty refresh lands → `git commit`.
+    w('a.txt', 'a.txt\n3 real change\n');
+    g('add', 'a.txt');
+    await t.load();
+    assert.ok(!core.isViewed(dir, core.getViewed(ctx, 'master'), 'a.txt'), 'agent-staged change is NOT taken as a review');
+    g('commit', '-qm', 'agent fix');
+    await t.load();
+    const after = core.getViewed(ctx, 'master');
+    assert.ok(!core.isViewed(dir, after, 'a.txt'), 'after the commit the file is Unviewed');
+    assert.ok(core.reviewedBlob(after, 'a.txt'), 'and keeps its since-view snapshot (the ↻ badge)');
+    // A person stages b.txt in Source Control and leaves it: reviewed once the dwell is up.
+    w('b.txt', 'b.txt\n2\nedited by the person\n');
+    g('add', 'b.txt'); // index == working tree, both differ from HEAD
+    await t.load();
+    assert.ok(!core.isViewed(dir, core.getViewed(ctx, 'master'), 'b.txt'), 'not on the first sighting');
+    await sleep(200);
+    await t.load();
+    assert.ok(core.isViewed(dir, core.getViewed(ctx, 'master'), 'b.txt'), 'a lingering stage counts as reviewed');
+    // c.txt has an open comment: staged however long, never auto-approved.
+    await ctx.workspaceState.update(`vetty.comments.${core.stateScope('')}`, { 'c.txt': [{ body: 'change this' }] });
+    g('add', 'c.txt');
+    await t.load();
+    await sleep(200);
+    await t.load();
+    assert.ok(!core.isViewed(dir, core.getViewed(ctx, 'master'), 'c.txt'), 'open comment → never auto-viewed');
+  } finally {
+    clearTimeout(core.app.diffTree?._dwellTimer);
+    restore();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 }
 

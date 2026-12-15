@@ -95,6 +95,13 @@ class DiffTree {
     // a .gitignore edit, a manual refresh. Edits to existing files reuse the last list.
     this._untracked = { cwd: null, list: [] };
     this._untrackedStale = true;
+    // Stage-on-view auto-mark dwell: a staged-clean file counts as reviewed only after it has stayed
+    // staged this long. An agent's `git add` → `git commit` window is far shorter, and marking in
+    // that window stamped the agent's content as reviewed (a file then stayed Viewed after a real
+    // change). A person staging in Source Control leaves it staged much longer. ponytail: a timer
+    // reload, not a watcher — if the dwell ever needs tuning it's one number.
+    this.autoStageDwellMs = 2500;
+    this._stagedSince = new Map(); // rel → when it was first seen staged-clean and unviewed
     this.added = new Set(); // files absent from base — diff left side would be empty, so open them as files
     this.status = new Map(); // rel → status letter (A/M/R/C/T) for the file decoration badge
     this.stat = new Map(); // rel → { add, del } line counts from --numstat
@@ -283,13 +290,25 @@ class DiffTree {
         }
         // Stage-on-view sync: staging outside vetty (Source Control panel) counts as a review too.
         // Only clean staged files (index == working tree) qualify — a stale-staged file's working
-        // copy holds unreviewed edits.
+        // copy holds unreviewed edits — and only after the dwell (see the constructor). A file with
+        // an open comment is never auto-approved: a comment means changes requested.
         if (vscode.workspace.getConfiguration('vetty').get('stageOnView', false)) {
           const viewed = getViewed(this.context, this.base);
           const ignored = getIgnored(this.context, this.base);
-          const auto = [...staged].filter(
-            (r) => status.has(r) && !staleStaged.has(r) && !ignored.has(r) && !isViewed(cwd, viewed, r)
-          );
+          const comments = require('./comments').getComments(this.context); // lazy: comments requires core
+          const now = Date.now();
+          const stagedSince = new Map();
+          const auto = [];
+          for (const r of staged) {
+            if (!status.has(r) || staleStaged.has(r) || ignored.has(r) || isViewed(cwd, viewed, r)) continue;
+            if ((comments[r] || []).length) continue;
+            const since = this._stagedSince.get(r) ?? now;
+            stagedSince.set(r, since);
+            if (now - since >= this.autoStageDwellMs) auto.push(r);
+          }
+          this._stagedSince = stagedSince;
+          clearTimeout(this._dwellTimer);
+          if (stagedSince.size > auto.length) this._dwellTimer = setTimeout(() => this.load().catch(() => {}), this.autoStageDwellMs + 100); // come back once the dwell is up
           // Commit self-heal: format-on-commit hooks (lint-staged etc.) rewrite reviewed files
           // during the commit, so their hash-bound marks go stale even though the new content is
           // exactly what got committed. Commit ⊇ staging ⇒ view: a file that ALREADY holds a mark

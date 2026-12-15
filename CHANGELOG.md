@@ -2,6 +2,14 @@
 
 ## 0.0.123
 
+- **Fix (VS Code, stage-on-view):** a file changed by an agent could stay Viewed. The agent's
+  `git add` left the file staged for a moment, Vetty's refresh took that as "staged outside Vetty
+  = reviewed" and stamped the agent's content as the reviewed snapshot, so the commit that
+  followed matched the mark. Now a staged file counts as reviewed only after it has stayed staged
+  for a couple of seconds (a person staging in Source Control; an agent's add→commit is faster),
+  and a file with an open comment is never auto-approved. Deleting a file's last comment still
+  returns it to Unviewed, as before.
+
 - **Folder opened one level above the repo** (VS Code): Vetty now finds the checkout below it (one
   → used, named as `repo: <folder>` in the Review header; several → the Change Base Branch button
   first asks which repository — name, its branch, the current one marked, 📝 when it has a guided
