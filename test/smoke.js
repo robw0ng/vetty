@@ -229,7 +229,7 @@ assert.ok(
     fs.writeFileSync(path.join(dir, goneRel), 'resurrected\n');
     assert.ok(!core.isViewed(dir, tomb, goneRel), 'tombstone unviewed once the file returns');
     fs.rmSync(dir, { recursive: true, force: true });
-    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => folderAboveRepoResolves()).then(() => agentStagingIsNotAReview()).then(() => ownIndexWritesAreSuppressed());
+    return newerMergeBaseWins().then(() => fastReadsMatchOldCommands()).then(() => refFileReadsMatchGit()).then(() => folderAboveRepoResolves()).then(() => agentStagingIsNotAReview()).then(() => staleMergeBaseSelfHeals()).then(() => ownIndexWritesAreSuppressed());
   });
 }
 
@@ -765,6 +765,85 @@ async function agentStagingIsNotAReview() {
     clearTimeout(core.app.diffTree?._dwellTimer);
     restore();
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+
+// The list diff fails with git's "fatal: bad object <sha>" (a memoized merge-base a rebase or gc moved
+// away): Vetty forgets the memo and reloads once by itself, no toast. A failure that persists shows
+// git's own line, once, instead of Node's bare "Command failed: git …".
+async function staleMergeBaseSelfHeals() {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const cp = require('child_process');
+  const { promisify } = require('util');
+  const { execFileSync } = require('child_process');
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'vetty-stale-')));
+  const g = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString().trim();
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // Fail the list diff `failures` times with git's real exit-128 shape, then let it through.
+  let failures = 0;
+  const origExecFile = cp.execFile;
+  const wrapped = function (...a) { return origExecFile(...a); };
+  wrapped[promisify.custom] = (file, args, opts) => {
+    if (failures > 0 && args.includes('diff') && args.includes('--raw')) {
+      failures--;
+      const err = new Error(`Command failed: git ${args.join(' ')}\nfatal: bad object deadbeef\n`);
+      err.code = 128;
+      err.stderr = 'warning: in the working copy of a.txt, LF will be replaced by CRLF\nfatal: bad object deadbeef\n';
+      return Promise.reject(err);
+    }
+    return origExecFile[promisify.custom](file, args, opts);
+  };
+  cp.execFile = wrapped;
+  const { core, tree, vs, restore } = freshSrc(dir);
+  const toasts = [];
+  vs.window.showErrorMessage = (m) => { toasts.push(m); };
+  try {
+    g('init', '-q', '-b', 'master');
+    g('config', 'user.email', 't@t');
+    g('config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
+    g('add', '-A');
+    g('commit', '-qm', 'base');
+    g('checkout', '-q', '-b', 'feat');
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'b\n');
+    g('commit', '-qam', 'feat');
+    const ctx = fakeContext();
+    core.app.context = ctx;
+    await core.resolveRepoRoot();
+    await core.setBaseFor(ctx, 'feat', 'master');
+    const t = new tree.DiffTree(ctx);
+    core.app.diffTree = t;
+    // one transient failure → silent self-heal
+    failures = 1;
+    await t.load();
+    assert.deepStrictEqual(t.files, [], 'the failed load lists nothing');
+    assert.deepStrictEqual(toasts, [], 'no toast on the first failure');
+    const until = async (ok, label) => { // the retry fires after 300 ms plus a load; poll instead of guessing
+      for (let i = 0; i < 100 && !ok(); i++) await sleep(50);
+      assert.ok(ok(), label);
+    };
+    await until(() => t.files.length > 0, 'the retry listed the file');
+    assert.deepStrictEqual(t.files, ['a.txt'], 'the retry listed the file');
+    assert.strictEqual(t._lastErr, null);
+    assert.deepStrictEqual(toasts, [], 'still no toast');
+    // persistent failure → git's own line, once
+    failures = 5;
+    await t.load();
+    await until(() => toasts.length > 0, 'the retry failed too and surfaced a toast');
+    assert.strictEqual(toasts.length, 1, 'one toast for a persistent failure');
+    assert.strictEqual(toasts[0], 'Vetty: git diff — fatal: bad object deadbeef', 'the toast carries git\'s reason, not the CRLF warning');
+    failures = 0;
+    await t.load();
+    assert.deepStrictEqual(t.files, ['a.txt'], 'recovers once git is happy again');
+  } finally {
+    cp.execFile = origExecFile;
+    restore();
+    await core.app.diffTree?._inflight?.catch(() => {}); // a load still running would hold the dir on Windows
+    await sleep(100);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
 

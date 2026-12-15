@@ -13,6 +13,17 @@ const {
 
 const PAGE_SIZE = 500; // flat-view rows per group before a "Show more" row appears
 const RISK_LABEL = { read: 'Read closely', skim: 'Skim', skip: 'Skip' }; // Claude's per-file risk score (tooltip)
+
+// git exit ≠ 0 → Node says only "Command failed: git …"; the reason is on stderr. One line: the git
+// verb + git's fatal/error line (CRLF warnings and the like skipped), else Node's first line.
+const STALE_REF_RE = /bad object|unknown revision|ambiguous argument|not a git repository|bad revision/i;
+function gitFailure(e) {
+  const first = String(e?.message || e).split('\n')[0];
+  const reason = String(e?.stderr || '').split('\n').map((l) => l.trim()).find((l) => /^(fatal|error):/.test(l));
+  if (!reason) return first;
+  const verb = /Command failed: git (?:--no-optional-locks )?(?:-c \S+ )?(\S+)/.exec(first)?.[1];
+  return verb ? `git ${verb} — ${reason}` : `${first} — ${reason}`;
+}
 // Risk replaces the row's file-type icon: read = red circle with a white "!", skim = yellow triangle with
 // a dark "!". Bundled SVGs with the colour baked in — a themed codicon took the row's selection/
 // decoration colour instead. skip/unscored keep the normal file icon.
@@ -338,12 +349,24 @@ class DiffTree {
         if (rescan) this._untracked = { cwd, list: untracked }; // a reusing load must not clobber a fresher list
         this.todoPatch = rawOut.noPatch ? undefined : raw.patch; // TODO scan reads this instead of its own `diff -U0`
         this._lastErr = null;
+        this._recovering = false;
       } catch (e) {
         // Empty tree + a visible reason, once per distinct error (refreshes fire every ~400ms).
-        const msg = String(e?.message || e).split('\n')[0];
-        if (msg !== this._lastErr) vscode.window.showErrorMessage(`Vetty: ${msg}`);
-        this._lastErr = msg;
+        // git's own line ("fatal: bad object …") is what explains it — Node's message only names the command.
+        const msg = gitFailure(e);
         this.todoPatch = undefined; // not this ref's — the TODO view scans on its own (and fails the same way)
+        // A ref that git no longer resolves (a rebase/gc moved the merge-base out from under a
+        // memoized answer, a vanished worktree): forget the memo and retry once before complaining —
+        // the next load re-resolves the base from scratch.
+        if (STALE_REF_RE.test(msg) && !this._recovering) {
+          this._recovering = true;
+          core.resetMergeBaseMemo();
+          core.dbg(`load failed (${msg}) — re-resolving the base`);
+          setTimeout(() => this.load().catch(() => {}), 300);
+        } else {
+          if (msg !== this._lastErr) vscode.window.showErrorMessage(`Vetty: ${msg}`);
+          this._lastErr = msg;
+        }
       }
     }
     this.files = files;

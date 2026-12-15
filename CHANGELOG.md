@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.124
+
+- **Fix (VS Code):** "Command failed: git … diff --raw --numstat -U0 <sha>" after a rebase. The
+  message now carries git's own reason ("fatal: bad object …") instead of just the command, and when
+  the merge-base git no longer resolves (rebase, gc, a vanished worktree) Vetty forgets its remembered
+  answer and re-resolves the base on its own instead of showing an empty tree until Refresh.
+
 ## 0.0.123
 
 - **Fix (VS Code, stage-on-view):** a file changed by an agent could stay Viewed. The agent's
